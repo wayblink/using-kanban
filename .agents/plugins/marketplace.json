@@ -1,0 +1,11 @@
+{
+  "name": "using-kanban",
+  "plugins": [
+    {
+      "name": "using-kanban",
+      "source": { "source": "local", "path": "./packages/codex" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

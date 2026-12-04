@@ -1,3 +1,9 @@
+import { registerWebPanel } from "./web-panel.js";
+import {
+  boardAppMetadata,
+  boardAppSnapshot,
+  registerBoardApp,
+} from "./board-app.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
@@ -118,12 +124,15 @@ export function createMcpServer(options: ResolvedMcpOptions): McpServer {
     },
   );
 
+  registerBoardApp(server);
+  registerWebPanel(server, options);
+
   /* ------------------------------- queries ------------------------------ */
 
   server.registerTool(
     "kanban_board",
     {
-      title: "Show board",
+      title: "Kanban",
       description:
         "Show the board (todo/doing/review/done). Pass project to see just that project's cards.",
       inputSchema: {
@@ -131,17 +140,26 @@ export function createMcpServer(options: ResolvedMcpOptions): McpServer {
         subproject: subprojectSchemaOptional(),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: boardAppMetadata,
     },
     safe(async ({ project, subproject }) => {
       const kanban = read();
-      // Full index: a project slice must still count children in other
-      // projects, or an umbrella's `▸done/total` would undercount.
-      return text(
-        formatBoard(
-          await kanban.board(project, subproject),
-          new Map((await kanban.cards()).map((card) => [card.id, card])),
-        ),
-      );
+      const board = await kanban.board(project, subproject);
+      const cards = await kanban.cards();
+      const index = new Map(cards.map((card) => [card.id, card]));
+      return {
+        ...text(formatBoard(board, index)),
+        _meta: {
+          board: boardAppSnapshot(
+            board,
+            cards,
+            actor.name,
+            project,
+            subproject,
+            options.owner,
+          ),
+        },
+      };
     }),
   );
 

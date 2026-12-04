@@ -29,7 +29,7 @@ export default [
   },
   {
     // The default Web UI is dependency-free browser code.
-    files: ["packages/web/src/**/*.js"],
+    files: ["packages/web/src/**/*.js", "packages/mcp/app/**/*.js"],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: "module",

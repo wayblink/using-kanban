@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +25,7 @@ afterAll(() => {
 interface ToolResult {
   content: { type: string; text: string }[];
   isError?: boolean;
+  _meta?: Record<string, unknown>;
 }
 
 async function connect(
@@ -93,6 +95,7 @@ describe("tool discovery", () => {
       "kanban_unblock",
       "kanban_unparent",
       "kanban_unrelate",
+      "kanban_web_url",
     ]);
 
     // The workflow must live in the descriptions — that is what makes a naive
@@ -104,6 +107,141 @@ describe("tool discovery", () => {
     const claim = tools.find((tool) => tool.name === "kanban_claim");
     expect(claim?.description).toContain("before starting work");
     await connection.client.close();
+  });
+});
+
+describe("desktop full board", () => {
+  it("starts one local Web UI and serves the same board", async () => {
+    const connection = await connect(tempDir(), "codex");
+    let url = "";
+    try {
+      await connection.call("kanban_add", {
+        title: "Visible on the full board",
+      });
+      const first = await connection.client.callTool({
+        name: "kanban_web_url",
+        arguments: {},
+      });
+      url = (first.structuredContent as { url: string }).url;
+      const second = await connection.client.callTool({
+        name: "kanban_web_url",
+        arguments: {},
+      });
+      expect(second.structuredContent).toEqual(first.structuredContent);
+      const board = new URL("/api/board", url);
+      board.search = new URL(url).search;
+      expect(JSON.stringify(await (await fetch(board)).json())).toContain(
+        "Visible on the full board",
+      );
+      expect(await (await fetch(url)).text()).toContain("<!doctype html>");
+    } finally {
+      await connection.client.close();
+    }
+  });
+
+  it("returns the configured remote board URL without exposing its API token", async () => {
+    const server = createMcpServer(
+      resolveMcpOptions(
+        ["--server", "https://board.example.com", "--token", "private-token"],
+        {},
+      ),
+    );
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "panel-test", version: "1" });
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const result = await client.callTool({
+        name: "kanban_web_url",
+        arguments: {},
+      });
+      expect(result.structuredContent).toEqual({
+        url: "https://board.example.com",
+        mode: "remote",
+      });
+      expect(JSON.stringify(result)).not.toContain("private-token");
+    } finally {
+      await client.close();
+    }
+  });
+});
+
+describe("the board app", () => {
+  it("loads cached resource addresses from another plugin process or revision", async () => {
+    const { client } = await connect(dir, "codex");
+    try {
+      for (const uri of [
+        "ui://using-kanban/board-1d05488a1582.html",
+        "ui://using-kanban/board-627ed9723104.html",
+        "ui://using-kanban/board.html",
+      ]) {
+        const { contents } = await client.readResource({ uri });
+        expect(contents[0]).toMatchObject({
+          uri,
+          mimeType: "text/html;profile=mcp-app",
+          text: expect.stringContaining("function render()"),
+        });
+      }
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("advertises a self-contained MCP App with a conversation panel entrypoint", async () => {
+    const { client } = await connect(dir, "codex");
+    try {
+      const { tools } = await client.listTools();
+      const boardTool = tools.find((tool) => tool.name === "kanban_board");
+      expect(boardTool?._meta).toMatchObject({
+        ui: {
+          resourceUri: expect.stringMatching(
+            /^ui:\/\/using-kanban\/board-[a-f0-9]{12}\.html$/,
+          ),
+        },
+        "openai/ui": { entrypoints: [{ type: "thread" }, { type: "global" }] },
+      });
+
+      const { contents } = await client.readResource({
+        uri: (boardTool?._meta?.ui as { resourceUri: string }).resourceUri,
+      });
+      const html = (contents[0] as { text: string }).text;
+      const digest = createHash("sha256")
+        .update(html)
+        .digest("hex")
+        .slice(0, 12);
+      expect(
+        (boardTool?._meta?.ui as { resourceUri: string }).resourceUri,
+      ).toBe(`ui://using-kanban/board-${digest}.html`);
+      expect(contents[0]).toMatchObject({
+        mimeType: "text/html;profile=mcp-app",
+        text: expect.stringContaining("ui/initialize"),
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("keeps the board text and provides a filtered preview without card bodies", async () => {
+    await call("kanban_add", {
+      title: "Current work",
+      project: "web",
+      subproject: "ui",
+      body: "Load only when the operator opens this card",
+    });
+    await call("kanban_add", { title: "Other project", project: "api" });
+
+    const result = await call("kanban_board", {
+      project: "web",
+      subproject: "ui",
+    });
+    expect(result.content[0]?.text).toContain("Current work");
+    expect(result.content[0]?.text).not.toContain("Other project");
+    expect(result._meta?.board).toMatchObject({
+      project: "web",
+      subproject: "ui",
+      projects: ["api", "web"],
+      cards: [{ id: 1, title: "Current work", state: "todo", parent: null }],
+    });
+    expect(JSON.stringify(result._meta)).not.toContain("Load only when");
   });
 });
 

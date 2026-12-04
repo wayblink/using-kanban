@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kanban</title>
+    <style>
+      /* BOARD_STYLES */
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Kanban</h1>
+        <div class="toolbar">
+          <button id="density" type="button" aria-pressed="false">
+            Compact
+          </button>
+          <button id="full-board" type="button" disabled>Full board ↗</button>
+          <button id="refresh" type="button" disabled>Refresh</button>
+        </div>
+      </header>
+      <div class="filters">
+        <select id="project" aria-label="Project">
+          <option value="">All projects</option>
+        </select>
+        <select id="scope" aria-label="Scope">
+          <option value="all">Everyone</option>
+          <option value="agent">Agent</option>
+          <option value="mine">Mine</option>
+          <option value="review">My reviews</option>
+        </select>
+        <input
+          id="search"
+          type="search"
+          placeholder="Find a card"
+          aria-label="Find a card"
+        />
+      </div>
+      <p id="summary" class="summary" aria-live="polite"></p>
+      <p id="status" role="status">Connecting to using-kanban…</p>
+      <div id="board"></div>
+      <dialog id="detail" aria-labelledby="detail-title">
+        <header>
+          <h2 id="detail-title">Card details</h2>
+          <form method="dialog"><button>Close</button></form>
+        </header>
+        <pre id="detail-text" aria-live="polite"></pre>
+      </dialog>
+    </main>
+    <script>
+      /* BOARD_SCRIPT */
+    </script>
+  </body>
+</html>

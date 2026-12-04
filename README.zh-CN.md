@@ -79,9 +79,9 @@ ukb web
 
 MCP 安装会以 `codex` 这个 agent 身份暴露 `kanban_*` 工具。用 `codex mcp list` 检查条目，然后让 Codex 列出它未完成的看板卡片。[Codex MCP 文档](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 
-**Codex Desktop 插件预览。** 如果你已经从本地 `using-kanban` marketplace 安装了 **Using Kanban**，可以从对话的应用菜单打开 **Show board**，或让 Codex 显示当前项目的看板。MCP App 会按状态分组、嵌套子卡、按项目/负责人/文本筛选，并打开卡片详情和历史。用 **Refresh** 拉取变化，用 Codex 工具操作卡片，用 Web UI 做交互编辑。
+**Codex Desktop 插件预览。** 如果你已经从本地 `using-kanban` marketplace 安装了 **Using Kanban**，可以从右侧栏的「更多工具」打开 **Kanban**，或让 Codex 显示当前项目的看板。MCP App 按状态分组，同状态的父子卡片嵌套显示，支持项目、本人、Agent、待审查和文本筛选。面板可折叠状态、切换紧凑布局、查看详情与历史，并在可见时每 20 秒自动刷新。**Full board** 打开本地或已配置的远程 Web 看板。
 
-从源码安装桌面插件需要包含 `packages/codex` 和 `.agents/plugins/marketplace.json` 的预览构建。构建和运行插件要用同一个 Node 版本，因为 SQLite 是原生 addon；桌面应用还必须能在 `PATH` 里找到 `node`。先执行 `pnpm install --frozen-lockfile` 和 `pnpm build`，再在预览 checkout 里运行：
+当前源码包含 `packages/codex` 和 `.agents/plugins/marketplace.json` 本地插件市场。构建和运行插件要用同一个 Node 版本，因为 SQLite 是原生 addon；桌面应用还必须能在 `PATH` 里找到 `node`。先执行 `pnpm install --frozen-lockfile` 和 `pnpm build`，再在仓库根目录运行以下命令。
 
 ```bash
 pnpm --filter @wayblink/using-kanban-mcp deploy --legacy --prod packages/codex/dist/server

@@ -126,6 +126,12 @@ importers:
       '@wayblink/using-kanban-core':
         specifier: workspace:*
         version: link:../core
+      '@wayblink/using-kanban-server':
+        specifier: workspace:*
+        version: link:../server
+      '@wayblink/using-kanban-web':
+        specifier: workspace:*
+        version: link:../web
       zod:
         specifier: ^3.25.0
         version: 3.25.76

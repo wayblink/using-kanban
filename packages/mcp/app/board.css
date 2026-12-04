@@ -1,0 +1,211 @@
+:root {
+  color-scheme: light dark;
+  color: CanvasText;
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  --line: color-mix(in srgb, CanvasText 16%, transparent);
+  --muted: color-mix(in srgb, CanvasText 72%, Canvas);
+  --surface: color-mix(in srgb, CanvasText 5%, Canvas);
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 56rem;
+  margin: auto;
+  padding: 12px 16px 16px;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+h1 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button,
+select,
+input {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: 2px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.filters select {
+  min-width: 0;
+  max-width: 100%;
+}
+input {
+  flex: 1 0 10rem;
+  min-width: 0;
+}
+#status {
+  color: var(--muted);
+  margin: 8px 0;
+}
+#status:empty {
+  display: none;
+}
+#board > section {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+#board h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dot {
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  background: var(--state);
+}
+.count {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+#board ul {
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#board li > ul {
+  margin: 0 0 0 9px;
+  padding-left: 7px;
+  border-left: 1px solid var(--line);
+}
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.card:hover {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.card-id,
+.card-meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.card-meta {
+  max-width: 24ch;
+  text-align: right;
+}
+@media (max-width: 420px) {
+  .card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .card-meta {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+dialog {
+  width: min(42rem, calc(100% - 24px));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  color: CanvasText;
+  background: Canvas;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.36);
+}
+pre {
+  margin-bottom: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+.toolbar {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.summary {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 8px 0;
+}
+#board h2[role="button"] {
+  cursor: pointer;
+  user-select: none;
+  padding: 3px 0;
+}
+#board h2[aria-expanded="false"] {
+  opacity: 0.7;
+}
+#board h2[aria-expanded="false"] .dot {
+  border-radius: 2px;
+}
+.compact .card {
+  padding: 2px 4px;
+  font-size: 12px;
+  gap: 4px;
+}
+.compact #board > section {
+  padding: 5px 0;
+}
+.compact .card-meta {
+  font-size: 10px;
+}
+@media (max-width: 480px) {
+  main {
+    padding: 10px;
+  }
+  .toolbar button {
+    font-size: 11px;
+    padding: 5px 6px;
+  }
+  .filters {
+    gap: 4px;
+  }
+  .filters select {
+    flex: 1 1 40%;
+  }
+}

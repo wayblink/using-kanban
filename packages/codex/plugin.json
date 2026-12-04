@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "using-kanban",
+  "version": "0.1.0",
+  "description": "Open your shared local Kanban board beside a Codex conversation.",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Using Kanban",
+        "shortDescription": "Browse and manage your shared local board",
+        "defaultPrompt": ["Open the using-kanban board for this project."]
+      }
+    }
+  }
+}

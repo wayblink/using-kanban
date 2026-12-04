@@ -35,7 +35,8 @@
     "ukb-mcp": "./dist/bin.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "app"
   ],
   "scripts": {
     "build": "tsup",
@@ -49,7 +50,9 @@
     "@modelcontextprotocol/sdk": "^1.18.0",
     "@wayblink/using-kanban-config": "workspace:*",
     "@wayblink/using-kanban-core": "workspace:*",
-    "zod": "^3.25.0"
+    "zod": "^3.25.0",
+    "@wayblink/using-kanban-server": "workspace:*",
+    "@wayblink/using-kanban-web": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

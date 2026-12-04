@@ -79,9 +79,9 @@ Run the installer from the **project you want the agent to work on** after build
 
 The MCP setup exposes `kanban_*` tools under the agent identity `codex`. Check the entry with `codex mcp list`, then ask Codex to list its open kanban cards. [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 
-**Codex Desktop plugin preview.** If **Using Kanban** is already installed from the local `using-kanban` marketplace, open **Show board** from the conversation app menu, or ask Codex to show the board for the current project. The MCP App groups cards by state, nests child cards, filters by project, assignee, and text, and opens card details and history. Use **Refresh** to pick up changes, Codex tools to act on cards, and the Web UI for interactive editing.
+**Codex Desktop plugin preview.** If **Using Kanban** is already installed from the local `using-kanban` marketplace, open **Kanban** from the right sidebar’s **More tools** menu, or ask Codex to show the board for the current project. The MCP App groups cards by state, nests same-state child cards, filters by project, assignee, and text, and opens card details and history. The panel refreshes every 20 seconds while visible and supports manual refresh, collapsible states, compact rows, owner and review filters. **Full board** opens the local or configured remote Web UI. [Codex sidebar setup](packages/codex/README.md)
 
-The preview build containing `packages/codex` and `.agents/plugins/marketplace.json` is required to install the desktop plugin from source. Use the same Node version to build and run the plugin, as SQLite uses a native addon. The desktop app must be able to find `node` on its `PATH`. After `pnpm install --frozen-lockfile` and `pnpm build`, run these commands from the preview checkout.
+This checkout includes `packages/codex` and the local plugin marketplace at `.agents/plugins/marketplace.json`. Use the same Node version to build and run the plugin, as SQLite uses a native addon. The desktop app must be able to find `node` on its `PATH`. After `pnpm install --frozen-lockfile` and `pnpm build`, run these commands from the repository root.
 
 ```bash
 pnpm --filter @wayblink/using-kanban-mcp deploy --legacy --prod packages/codex/dist/server

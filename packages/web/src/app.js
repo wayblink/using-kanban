@@ -1368,11 +1368,11 @@ const DOCS_EN = [
       },
       {
         t: "p",
-        text: "In the Codex Desktop plugin preview, open Show board from the conversation app menu or ask Codex to show the board for the current project. The panel groups cards by state, nests children, filters by project, assignee, and text, and opens details and history. Refresh updates the panel. Use Codex tools for actions and the Web UI for interactive editing.",
+        text: "Open Kanban from the right sidebar’s More tools menu, or ask Codex to show the current project's board. The panel groups cards by state and nests same-state children. Filter by project, owner, agent, review queue, or text. Collapse states, switch to compact rows, and inspect card details and history. It refreshes every 20 seconds while visible. Full board opens the local or configured remote Web UI.",
       },
       {
         t: "p",
-        text: "To install that preview from source, use the preview checkout containing `packages/codex` and `.agents/plugins/marketplace.json`. Install dependencies and build there with the same Node version the desktop plugin will use. The desktop app must be able to find `node` on its `PATH`. From the preview checkout, stage the server, add the local marketplace and install Using Kanban. Use one connection per session, through the desktop plugin or through the standalone MCP entry.",
+        text: "This checkout includes `packages/codex` and the local marketplace at `.agents/plugins/marketplace.json`. Install dependencies and build there with the same Node version the desktop plugin will use. The desktop app must be able to find `node` on its `PATH`. From the repository root, stage the server, add the local marketplace and install Using Kanban. Use one connection per session, through the desktop plugin or through the standalone MCP entry.",
       },
       {
         t: "code",
@@ -1729,11 +1729,11 @@ const DOCS_ZH = [
       },
       {
         t: "p",
-        text: "Codex Desktop 插件预览版可通过会话应用菜单的 Show board 打开，也可以让 Codex 展示当前项目的看板。面板按状态分组，嵌套显示子卡片，支持按项目、负责人和文本筛选，并可查看详情与历史。用 Refresh 更新面板，用 Codex 工具操作卡片，或到 Web 界面直接编辑。",
+        text: "从右侧栏「更多工具」打开 Kanban，或让 Codex 展示当前项目的看板。面板按状态分组，同状态父子卡片嵌套显示，支持按项目、本人、Agent、待审查和文本筛选。可折叠状态、切换紧凑布局、查看详情与历史。面板可见时每 20 秒自动刷新，Full board 打开本地或已配置的远程 Web 看板。",
       },
       {
         t: "p",
-        text: "从源码安装插件时，需要包含 `packages/codex` 和 `.agents/plugins/marketplace.json` 的预览工作树。安装依赖和构建时使用与桌面插件运行时相同的 Node 版本，确保桌面应用能在 `PATH` 中找到 `node`。在预览工作树根目录准备服务、添加本地插件市场并安装 Using Kanban。每个会话选择桌面插件或独立 MCP 配置中的一种连接方式。",
+        text: "当前源码包含 `packages/codex` 和 `.agents/plugins/marketplace.json` 本地插件市场。安装依赖和构建时使用与桌面插件运行时相同的 Node 版本，确保桌面应用能在 `PATH` 中找到 `node`。在仓库根目录准备服务、添加本地插件市场并安装 Using Kanban。每个会话选择桌面插件或独立 MCP 配置中的一种连接方式。",
       },
       {
         t: "code",
