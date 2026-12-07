@@ -67,14 +67,13 @@ window.__ModuleLoader__.load({
       review: "Review",
       done: "Done",
     };
-    /** Rendered rows per column: `done` is history, the others are the work. */
-    const STATE_LIMIT = {
-      todo: 200,
-      doing: 200,
-      review: 200,
-      done: 25,
-      someday: 60,
-    };
+    /**
+     * Rows a column shows per page.
+     *
+     * The column header carries the full count and the footer moves through
+     * pages or expands the column, so a long history is never silently cut off.
+     */
+    const ROWS_PER_PAGE = 25;
     // One hue per state, the same values the `ukb web` board uses (`--col-*`),
     // so a card area is recognizable before its label is read.
     const STATE_COLOR = {
@@ -1167,12 +1166,133 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /** A small column-footer control: page arrows and the show-all toggle. */
+    function columnButton(label, action, options = {}) {
+      const disabled = options.disabled === true;
+      return h(
+        "button",
+        {
+          type: "button",
+          "data-action": action,
+          "aria-label": options.title ?? label,
+          title: options.title ?? label,
+          disabled,
+          onClick: disabled ? undefined : options.onClick,
+          style: {
+            flex: "0 0 auto",
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            minWidth: 18,
+            height: 18,
+            padding: "0 6px",
+            borderRadius: 5,
+            border: `1px solid ${T.border1}`,
+            background: "transparent",
+            color: disabled ? T.caption : T.text2,
+            font: "500 10px/1 inherit",
+            cursor: disabled ? "default" : "pointer",
+            opacity: disabled ? 0.5 : 1,
+            whiteSpace: "nowrap",
+          },
+        },
+        label,
+      );
+    }
+
+    /**
+     * One column: a collapsible header, one page of cards, and a footer.
+     *
+     * The footer replaced a dead `+N more` line. A long column now pages —
+     * `‹ 1–25 / 120 ›` — and `Show all` expands the whole column, with
+     * `Show less` to come back to the first page.
+     */
     function section(state, rows, options) {
-      const limit = options?.limit ?? 200;
-      const shown = rows.slice(0, limit);
+      const pageSize = Math.max(1, options?.limit ?? ROWS_PER_PAGE);
       const compact = options?.compact === true;
       const color = STATE_COLOR[state] ?? T.text3;
       const collapsed = options?.collapsed === true;
+      const shownAll = options?.shownAll === true;
+      const total = rows.length;
+      const pageCount = Math.max(1, Math.ceil(total / pageSize));
+      const requested = Number.isFinite(options?.page) ? options.page : 0;
+      const page = Math.min(Math.max(0, Math.trunc(requested)), pageCount - 1);
+      const shown = shownAll
+        ? rows
+        : rows.slice(page * pageSize, (page + 1) * pageSize);
+      const first = shown.length === 0 ? 0 : page * pageSize + 1;
+      const last = shownAll ? total : page * pageSize + shown.length;
+      // Only a live panel can page. A read-only surface (the ukb tool card)
+      // keeps the old hint rather than rendering controls nothing handles.
+      const interactive =
+        typeof options?.onPage === "function" ||
+        typeof options?.onToggleExpand === "function";
+      const footer =
+        !collapsed && total > pageSize
+          ? interactive
+            ? h(
+                "div",
+                {
+                  style: {
+                    display: "flex",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 4,
+                    padding: "3px 2px 1px",
+                    color: T.text3,
+                    font: "500 10px/1.5 inherit",
+                  },
+                },
+                shownAll
+                  ? null
+                  : columnButton("‹", "prev", {
+                      disabled: page === 0,
+                      title: `Previous page of ${STATE_LABEL[state]}`,
+                      onClick: () => options?.onPage?.(state, page - 1),
+                    }),
+                h(
+                  "span",
+                  {
+                    style: {
+                      flex: "1 1 auto",
+                      textAlign: "center",
+                      fontVariantNumeric: "tabular-nums",
+                    },
+                  },
+                  shownAll
+                    ? `All ${total} shown`
+                    : `${first}–${last} / ${total}`,
+                ),
+                shownAll
+                  ? null
+                  : columnButton("›", "next", {
+                      disabled: page >= pageCount - 1,
+                      title: `Next page of ${STATE_LABEL[state]}`,
+                      onClick: () => options?.onPage?.(state, page + 1),
+                    }),
+                columnButton(
+                  shownAll ? "Show less" : `Show all ${total}`,
+                  shownAll ? "collapse" : "expand",
+                  {
+                    title: shownAll
+                      ? `Show one page of ${STATE_LABEL[state]}`
+                      : `Show all ${total} ${STATE_LABEL[state]} cards`,
+                    onClick: () => options?.onToggleExpand?.(state),
+                  },
+                ),
+              )
+            : h(
+                "div",
+                {
+                  style: {
+                    font: "400 11px/1.4 inherit",
+                    color: T.text3,
+                    paddingLeft: 4,
+                  },
+                },
+                `+${total - shown.length} more`,
+              )
+          : null;
 
       return h(
         "section",
@@ -1292,19 +1412,7 @@ window.__ModuleLoader__.load({
                   onToggleCard: options?.onToggleCard,
                 }),
               ),
-              rows.length > shown.length
-                ? h(
-                    "div",
-                    {
-                      style: {
-                        font: "400 11px/1.4 inherit",
-                        color: T.text3,
-                        paddingLeft: 4,
-                      },
-                    },
-                    `+${rows.length - shown.length} more`,
-                  )
-                : null,
+              footer,
             ),
       );
     }
@@ -1321,7 +1429,9 @@ window.__ModuleLoader__.load({
           section(state, rows.get(state) ?? [], {
             ...options,
             byId,
-            limit: options?.limit ?? STATE_LIMIT[state] ?? 200,
+            limit: options?.limit ?? ROWS_PER_PAGE,
+            page: options?.pages?.[state] ?? 0,
+            shownAll: options?.expandedStates?.has(state) === true,
             collapsed: options?.collapsedStates?.has(state) === true,
           }),
         ),
@@ -1847,6 +1957,10 @@ window.__ModuleLoader__.load({
       const [expandedId, setExpandedId] = useState(null);
       const [details, setDetails] = useState({});
       const [collapsedStates, setCollapsedStates] = useState(() => new Set());
+      // Column paging and `Show all` live here rather than inside a column, so
+      // the 20s refresh re-renders the same page instead of resetting it.
+      const [pages, setPages] = useState({});
+      const [expandedStates, setExpandedStates] = useState(() => new Set());
 
       const [fullBoard, setFullBoard] = useState({ status: "idle" });
 
@@ -1876,6 +1990,22 @@ window.__ModuleLoader__.load({
           else next.add(state);
           return next;
         });
+      }, []);
+
+      /** Move one column to another page; the column clamps to its own range. */
+      const setPage = useCallback((state, page) => {
+        setPages((current) => ({ ...current, [state]: Math.max(0, page) }));
+      }, []);
+
+      /** `Show all` / `Show less` for one column, back at the first page. */
+      const toggleExpand = useCallback((state) => {
+        setExpandedStates((current) => {
+          const next = new Set(current);
+          if (next.has(state)) next.delete(state);
+          else next.add(state);
+          return next;
+        });
+        setPages((current) => ({ ...current, [state]: 0 }));
       }, []);
 
       /**
@@ -2120,6 +2250,10 @@ window.__ModuleLoader__.load({
                     onToggleCard: toggleCard,
                     collapsedStates,
                     onToggleSection: toggleSection,
+                    pages,
+                    expandedStates,
+                    onPage: setPage,
+                    onToggleExpand: toggleExpand,
                   }),
             )
           : null,

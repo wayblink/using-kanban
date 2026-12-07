@@ -82,10 +82,19 @@ function loadClient(hookValues, state) {
   let hookIndex = 0;
   const React = {
     createElement: (type, props, ...children) => ({ type, props, children }),
+    // Hooks read the caller's array by position, and the setter writes it
+    // back, so a test can click a control and render again to see the state
+    // change. `render` resets the cursor: the panel is re-called per click.
     useState: () => {
-      const value = hookValues[hookIndex];
+      const index = hookIndex;
       hookIndex += 1;
-      return [value, () => {}];
+      return [
+        hookValues[index],
+        (next) => {
+          hookValues[index] =
+            typeof next === "function" ? next(hookValues[index]) : next;
+        },
+      ];
     },
     useEffect: () => {},
     useCallback: (fn) => fn,
@@ -116,6 +125,11 @@ function loadClient(hookValues, state) {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox, { filename: "client.js" });
+  // Re-calling the panel resets the hook cursor: one rendered pass per call.
+  registered.render = (component, props) => {
+    hookIndex = 0;
+    return component(props);
+  };
   return registered;
 }
 
@@ -129,19 +143,21 @@ function loadClient(hookValues, state) {
  *
  * The state slots come in call order: the board state, its refresh nonce, the
  * query, the project choice, the scope, density, the expanded card id, the card
- * details, the collapsed sections and the full-board launch state.
+ * details, the collapsed sections, the column pages, the columns shown in full
+ * and the full-board launch state.
  */
-function renderPanel({
+function panelStateSlots({
   state = board(),
-  props = {},
   query = "",
   projectChoice = undefined,
   scope = "all",
   expandedId = null,
   details = {},
+  pages = {},
+  expandedStates = new Set(),
   fullBoard = { status: "idle" },
 } = {}) {
-  const hookValues = [
+  return [
     {
       status: "ready",
       board: state,
@@ -157,13 +173,38 @@ function renderPanel({
     expandedId,
     details,
     new Set(),
+    pages,
+    expandedStates,
     fullBoard,
   ];
-  const panel = loadClient(hookValues, state).get(
+}
+
+function renderPanel(options = {}) {
+  const { state = board(), props = {} } = options;
+  const registered = loadClient(panelStateSlots(options), state);
+  const panel = registered.get(
     "sidebar.right.pane.tab:@wayblink/using-kanban-dsh/board",
   );
   assert.equal(typeof panel, "function", "panel body must be registered");
-  return panel(props);
+  return registered.render(panel, props);
+}
+
+/**
+ * A panel that can be clicked: setters write back into the slot array, and
+ * re-rendering picks the new state up. Returns `click(tree, action)` and
+ * `render()` so a test can drive one control and assert on the next pass.
+ */
+function interactivePanel(options = {}) {
+  const { state = board(), props = {} } = options;
+  const registered = loadClient(panelStateSlots(options), state);
+  const panel = registered.get(
+    "sidebar.right.pane.tab:@wayblink/using-kanban-dsh/board",
+  );
+  assert.equal(typeof panel, "function", "panel body must be registered");
+  return {
+    render: () => registered.render(panel, props),
+    props,
+  };
 }
 
 /** Render the composer chip once against a ready board (board state, then nonce). */
@@ -193,6 +234,123 @@ function workspaceProps(cwd) {
     useSessions: (selector) => selector(sessions),
   };
 }
+
+/** Every element node in a rendered tree, depth-first. */
+function elementNodes(tree) {
+  const found = [];
+  const visit = (node) => {
+    if (node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    if (node.props === undefined) return;
+    found.push(node);
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(tree);
+  return found;
+}
+
+/** The footer buttons a render carries, by their `data-action` name. */
+function controls(tree, action) {
+  return elementNodes(tree).filter(
+    (node) => node.props?.["data-action"] === action,
+  );
+}
+
+/** Card rows currently rendered, one per `data-card` mark. */
+function cardRows(tree) {
+  return elementNodes(tree).filter(
+    (node) => node.props?.["data-card"] !== undefined,
+  );
+}
+
+/** `count` done cards, newest first, one per day. */
+function doneCards(count) {
+  return Array.from({ length: count }, (_, index) =>
+    card(500 + index, `Done ${index}`, "using-kanban", {
+      state: "done",
+      updatedAt: new Date(Date.UTC(2026, 0, 1 + index)).toISOString(),
+    }),
+  );
+}
+
+test("a column longer than a page renders a working footer, not a dead count", () => {
+  const tree = renderPanel({ state: boardOf({ done: doneCards(40) }) });
+  const text = JSON.stringify(tree);
+  assert.equal(cardRows(tree).length, 25, "one page of rows");
+  assert.ok(text.includes("1–25 / 40"), "the footer carries the range");
+  assert.ok(!text.includes("+15 more"), "the dead count is gone");
+  assert.equal(controls(tree, "next").length, 1, "a next-page control");
+  assert.equal(controls(tree, "expand").length, 1, "a show-all control");
+});
+
+test("next moves the column to the next page", () => {
+  const panel = interactivePanel({ state: boardOf({ done: doneCards(40) }) });
+  let tree = panel.render();
+  controls(tree, "next")[0].props.onClick();
+  tree = panel.render();
+  assert.equal(cardRows(tree).length, 15, "the second page holds the rest");
+  const text = JSON.stringify(tree);
+  assert.ok(text.includes("26–40 / 40"), "the range moves with the page");
+  assert.ok(text.includes("Done 0"), "the oldest card is on the second page");
+  assert.equal(controls(tree, "prev")[0].props.disabled, false);
+  assert.equal(controls(tree, "next")[0].props.disabled, true);
+});
+
+test("prev goes back a page and is disabled on the first page", () => {
+  const panel = interactivePanel({ state: boardOf({ done: doneCards(40) }) });
+  let tree = panel.render();
+  assert.equal(controls(tree, "prev")[0].props.disabled, true);
+  controls(tree, "next")[0].props.onClick();
+  tree = panel.render();
+  controls(tree, "prev")[0].props.onClick();
+  tree = panel.render();
+  assert.equal(cardRows(tree).length, 25);
+  assert.ok(JSON.stringify(tree).includes("1–25 / 40"));
+});
+
+test("Show all expands the column, Show less puts the page back", () => {
+  const panel = interactivePanel({ state: boardOf({ done: doneCards(40) }) });
+  let tree = panel.render();
+  controls(tree, "expand")[0].props.onClick();
+  tree = panel.render();
+  assert.equal(cardRows(tree).length, 40, "every row is rendered");
+  assert.equal(controls(tree, "next").length, 0, "no pager while expanded");
+  assert.equal(controls(tree, "collapse").length, 1);
+  controls(tree, "collapse")[0].props.onClick();
+  tree = panel.render();
+  assert.equal(cardRows(tree).length, 25, "collapse returns to first page");
+});
+
+test("the ukb tool card keeps a read-only more hint instead of dead buttons", () => {
+  const state = boardOf({ done: doneCards(40) });
+  const view = loadClient([], state).get("tool.call.toolview:ukb");
+  assert.equal(typeof view, "function", "tool view must be registered");
+  const tree = view({
+    phase: "result",
+    block: {
+      isError: false,
+      content: [{ type: "text", text: JSON.stringify(state) }],
+    },
+  });
+  assert.ok(
+    JSON.stringify(tree).includes("+34 more"),
+    "a read-only surface keeps the hint, at the tool card's own page size",
+  );
+  assert.equal(controls(tree, "next").length, 0, "no pager in a tool card");
+  assert.equal(controls(tree, "expand").length, 0);
+});
+
+test("a column that fits on one page has no footer controls", () => {
+  const tree = renderPanel({
+    state: boardOf({ todo: [card(1, "Only card", "using-kanban")] }),
+  });
+  assert.equal(cardRows(tree).length, 1);
+  assert.equal(controls(tree, "next").length, 0);
+  assert.equal(controls(tree, "expand").length, 0);
+});
 
 test("the board panel renders a ready board", () => {
   const tree = renderPanel();

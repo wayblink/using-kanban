@@ -32,7 +32,10 @@ Then install the bundle directory in DSH: **Plugins** → **Add plugin** →
 `client.js` ships three surfaces: a Tool view for `ukb` calls (board JSON as the
 same tree-row list, other verbs as a card), a right-Sidebar `Kanban` panel tab
 with one dense row per card and parts nested under their umbrella, and a
-composer chip with doing/todo/review counts that opens it. The panel and chip read
+composer chip with doing/todo/review counts that opens it. A long column pages
+25 rows at a time — `‹ 1–25 / 120 ›` — and `Show all` expands the whole column,
+with `Show less` to return to the first page; the read-only Tool view keeps the
+`+N more` hint instead. The panel and chip read
 the bundle's own `GET /api/ukb/board` route. Both start on the Session
 workspace's project (the deepest `cwd` segment that names a board project), so
 they show the work in front of you; a workspace naming no project falls back to
