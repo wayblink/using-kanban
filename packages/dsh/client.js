@@ -1169,6 +1169,13 @@ window.__ModuleLoader__.load({
     /** A small column-footer control: page arrows and the show-all toggle. */
     function columnButton(label, action, options = {}) {
       const disabled = options.disabled === true;
+      // The show-all toggle is the column's primary action, so it carries the
+      // column colour; the arrows stay a neutral, legible outline.
+      const accent = typeof options.accent === "string" ? options.accent : null;
+      const background =
+        accent === null
+          ? T.layer1
+          : `color-mix(in srgb, ${accent} 13%, ${T.base})`;
       return h(
         "button",
         {
@@ -1183,16 +1190,24 @@ window.__ModuleLoader__.load({
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            minWidth: 18,
-            height: 18,
-            padding: "0 6px",
+            minWidth: 20,
+            height: 19,
+            padding: "0 7px",
             borderRadius: 5,
-            border: `1px solid ${T.border1}`,
-            background: "transparent",
-            color: disabled ? T.caption : T.text2,
-            font: "500 10px/1 inherit",
+            border: `1px solid ${
+              accent === null
+                ? T.border2
+                : `color-mix(in srgb, ${accent} 42%, ${T.border1})`
+            }`,
+            background: disabled ? "transparent" : background,
+            color: disabled
+              ? T.caption
+              : accent === null
+                ? T.text2
+                : `color-mix(in srgb, ${accent} 62%, ${T.text})`,
+            font: `${accent === null ? 500 : 600} 10px/1 inherit`,
             cursor: disabled ? "default" : "pointer",
-            opacity: disabled ? 0.5 : 1,
+            opacity: disabled ? 0.45 : 1,
             whiteSpace: "nowrap",
           },
         },
@@ -1240,8 +1255,8 @@ window.__ModuleLoader__.load({
                     flexWrap: "wrap",
                     gap: 4,
                     padding: "4px 2px 2px",
-                    color: T.text3,
-                    font: "500 10px/1.5 inherit",
+                    color: T.text2,
+                    font: "500 10.5px/1.5 inherit",
                   },
                 },
                 shownAll
@@ -1256,6 +1271,7 @@ window.__ModuleLoader__.load({
                   {
                     style: {
                       flex: "0 0 auto",
+                      fontWeight: 600,
                       fontVariantNumeric: "tabular-nums",
                     },
                   },
@@ -1276,7 +1292,7 @@ window.__ModuleLoader__.load({
                     width: 1,
                     height: 10,
                     margin: "0 3px",
-                    background: T.border1,
+                    background: T.border2,
                   },
                 }),
                 columnButton(
@@ -1286,6 +1302,7 @@ window.__ModuleLoader__.load({
                     title: shownAll
                       ? `Show one page of ${STATE_LABEL[state]}`
                       : `Show all ${total} ${STATE_LABEL[state]} cards`,
+                    accent: color,
                     onClick: () => options?.onToggleExpand?.(state),
                   },
                 ),
