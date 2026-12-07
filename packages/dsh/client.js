@@ -1236,9 +1236,10 @@ window.__ModuleLoader__.load({
                   style: {
                     display: "flex",
                     alignItems: "center",
+                    justifyContent: "center",
                     flexWrap: "wrap",
                     gap: 4,
-                    padding: "3px 2px 1px",
+                    padding: "4px 2px 2px",
                     color: T.text3,
                     font: "500 10px/1.5 inherit",
                   },
@@ -1254,8 +1255,7 @@ window.__ModuleLoader__.load({
                   "span",
                   {
                     style: {
-                      flex: "1 1 auto",
-                      textAlign: "center",
+                      flex: "0 0 auto",
                       fontVariantNumeric: "tabular-nums",
                     },
                   },
@@ -1270,6 +1270,15 @@ window.__ModuleLoader__.load({
                       title: `Next page of ${STATE_LABEL[state]}`,
                       onClick: () => options?.onPage?.(state, page + 1),
                     }),
+                h("span", {
+                  style: {
+                    flex: "0 0 auto",
+                    width: 1,
+                    height: 10,
+                    margin: "0 3px",
+                    background: T.border1,
+                  },
+                }),
                 columnButton(
                   shownAll ? "Show less" : `Show all ${total}`,
                   shownAll ? "collapse" : "expand",
