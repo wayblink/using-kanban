@@ -1,16 +1,44 @@
 # using-kanban
 
-English | [简体中文](README.zh-CN.md)
+[English](README.md) · [简体中文](README.zh-CN.md)
 
-[![CI](https://github.com/wayblink/using-kanban/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wayblink/using-kanban/actions/workflows/ci.yml) [![Release](https://github.com/wayblink/using-kanban/actions/workflows/release.yml/badge.svg)](https://github.com/wayblink/using-kanban/actions/workflows/release.yml)
+[![CI](https://github.com/wayblink/using-kanban/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wayblink/using-kanban/actions/workflows/ci.yml) [![Release](https://github.com/wayblink/using-kanban/actions/workflows/release.yml/badge.svg)](https://github.com/wayblink/using-kanban/actions/workflows/release.yml) [![dsh](https://img.shields.io/badge/dsh-%E2%89%A5%200.2.2--rc.1-4d6bfe)](packages/dsh/package.json) [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Using Kanban is a shared board for people and coding agents. Create and assign work in the browser, let agents claim cards from their harness, and review the results on the same board. Run a local board on your machine or host a shared board over HTTPS.
+> One kanban board for the humans steering the work and the agents doing it.
 
-![The board, with five states and an umbrella card](docs/web-ui.png)
+Using Kanban is a shared board where people create, assign and review work, and coding agents claim the same cards from their harness. A card exists once and is reachable from a terminal, a browser, an MCP client and DeepSeek Harness, so nobody keeps a second todo list. Run it on a laptop for one operator, or host it behind HTTPS and share it with a team.
 
-## Quick start
+![The board: five states, one umbrella card and its children](docs/web-ui.png)
 
-Build from a checkout with Node.js 20+ and pnpm 10.
+## Features
+
+- **Four doors, one board.** The `ukb` CLI, the `/ukb` command and native tool in DeepSeek Harness, the Kanban sidebar panel, and the HTTP API behind the Web UI all read and write the same store. Card validation, transitions and attribution live in one engine (`packages/core`); every door is a thin layer over it, so no two surfaces can disagree about what a transition means.
+- **The board is derived from an event log.** Every change is an appended event, and card states, history and insights are projections of that log. Card IDs and event IDs have separate sequences. Local storage is SQLite by default; JSONL, in-memory and Postgres are one flag away.
+- **Claim before work.** A card carries its target files and acceptance criteria in the body. Claiming moves it to `doing` and sets the assignee; a second claim on an owned card returns `claim_conflict` instead of silently reassigning.
+- **Five states with a real handoff.** `todo → doing → review → done`, plus `someday` for work that is parked rather than finished. Priorities (`high`, `normal`, `low`) order cards inside a column.
+- **Structure that survives a big effort.** Cards nest under umbrella cards to any depth, can wait on other cards, and can carry notes with links to local documents. Umbrellas are composition, not blocking: an umbrella does not block its children, and its two ends move together.
+- **A Web UI for the human side of the loop.** Board, card detail, insights, audit events and the bilingual manual, with live updates over SSE and drag-and-drop transitions.
+- **Numbers for the week.** Insights compares created and completed work over 7, 30 or 90 days in your time zone: project totals, cumulative flow, median and P85 cycle time, and cards stuck in Doing or Review.
+- **Built for sharing.** The server binds to loopback by default. Named accounts live in `<dir>/.ukb/accounts.json` with scrypt-hashed passwords and per-account parameters, browsers sign in with HTTP Basic, and automation uses revocable machine tokens. A Docker Compose stack puts the board behind Caddy with Postgres and backups.
+- **Agent-native, not agent-only.** A stdio MCP server, a Pi extension, a DeepSeek Harness bundle and a Codex Desktop plugin preview all teach the agent the same rules: read the card, claim it, then work.
+
+## Screenshots
+
+![Insights: throughput, cumulative flow and work stuck in Doing or Review](docs/web-ui-insights.png)
+
+*Insights answers "how is the week going?" — throughput, flow, cycle time and stuck cards.*
+
+![Card dialog with body, relations, children and history](docs/web-ui-card-dialog.png)
+
+*The card view holds the body, relations, child cards, notes and the full event history.*
+
+![The Kanban sidebar in DeepSeek Harness, with state columns](docs/dsh-kanban.png)
+
+*The DeepSeek Harness sidebar scopes the board to the current project and pages long columns.*
+
+## Install
+
+You need Node.js 20+ and pnpm 10. The board is built from a checkout; there is no published npm package for the CLI yet, so `npm link` is what puts `ukb` on your `PATH`.
 
 ```bash
 git clone https://github.com/wayblink/using-kanban.git
@@ -20,52 +48,75 @@ pnpm build
 (cd packages/cli && npm link)
 ```
 
+Check the result with `ukb doctor`, which prints the store path, the config file, and who you are acting as.
+
+### DeepSeek Harness
+
+Write the workflow snippet into the project first, then add the bundle:
+
+```bash
+ukb init --for dsh
+```
+
+In DSH, open **Plugins → Add plugin** and pick `packages/dsh` in this checkout. DSH links the directory into its profile, so a `git pull` takes effect after a reload. The bundle is `@wayblink/using-kanban-dsh` and requires DSH `>= 0.2.2-rc.1`. There is no MCP entry to merge: the bundle registers the tool directly.
+
+## Usage
+
+### Start a board
+
 ```bash
 ukb add "Fix login validation" --project web --subproject auth --assignee codex
 ukb board --project web
 ukb web
 ```
 
-`ukb add` creates the local board on its first write. The default board directory is `~/.ukb/`. To use another location, pass `--dir <dir>` or set `UKB_DIR`. The database goes in `<dir>/.ukb/`.
+The first write creates the local board. By default its store is `~/.ukb/`; pass `--dir <dir>` or set `UKB_DIR` to keep the board elsewhere, and the store then lives in `<dir>/.ukb/`. `ukb web` starts the API and Web UI and prints the URL to open.
 
-## Workflow
+Use the repository name as `project` and a workstream such as `auth` as `subproject`, so one repo can hold several streams without becoming several projects. A subproject requires a project.
 
-Read the card body for the target files and acceptance criteria. **Claim the card before starting work.** Claiming moves it to `doing` and sets you as the assignee. A competing claim on an already assigned card in `doing` returns `claim_conflict`.
+### Workflow
 
 | State     | What happens                                                       |
 | --------- | ------------------------------------------------------------------ |
-| `todo`    | New work starts here. `ukb reopen <id>` sends it back for rework.  |
+| `todo`    | New work starts here. `ukb reopen <id>` sends a card back for rework. |
 | `doing`   | The assignee starts work with `ukb claim <id>`.                    |
-| `review`  | The assignee hands off work with `ukb review <id>`.                |
-| `done`    | The reviewer accepts the work with `ukb done <id>`.                |
+| `review`  | The assignee hands off with `ukb review <id>`.                     |
+| `done`    | The reviewer accepts with `ukb done <id>`.                         |
 | `someday` | `ukb move <id> someday` parks it and clears assignee and reviewer. |
 
-`ukb mine` (or `ukb`) lists your open assignments. `ukb show <id>` includes the body, relations and history. Priorities are `high`, `normal`, and `low`. They order cards within a state.
+`ukb mine` (or plain `ukb`) lists your open assignments. `ukb show <id>` includes the body, relations, notes and history.
 
-## Web UI
+### Everyday commands
+
+| I want to…                  | Run                                                        |
+| --------------------------- | ---------------------------------------------------------- |
+| See my open cards           | `ukb mine`                                                 |
+| See a project's board       | `ukb board --project web`                                  |
+| Create a card               | `ukb add "Title" --project web --assignee codex`           |
+| Read a card                 | `ukb show 12`                                              |
+| Start work                  | `ukb claim 12`                                             |
+| Hand off for review         | `ukb review 12`                                            |
+| Accept the work             | `ukb done 12`                                              |
+| Park work for later         | `ukb move 12 someday`                                      |
+| Make #12 wait on #11        | `ukb block 12 --by 11`                                     |
+| Make #12 part of umbrella #10 | `ukb parent 12 --of 10`                                  |
+| Attach a design doc         | `ukb note 12 "Design doc" --url docs/design.md`            |
+
+`ukb help` has the full verb list. Dependencies are configured independently of umbrellas, and a card can be both a child and blocked by a third card.
+
+### Web UI
 
 | Page         | What you can do                                                                                                                                                                                                            |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Board**    | Search and filter by project, subproject, assignee, or reviewer. Drag to Doing to claim, Review to hand off, Done to finish, Todo to reopen, or Someday to park. The board loads card summaries and updates live over SSE. |
-| **Card**     | Edit fields, relations, children and notes, and read the card's history. `#/card/<id>` opens the card directly. **Copy link** shares the address with anyone who has access to the same board.                             |
-| **Insights** | Compare created and completed cards over 7, 30, or 90 days in your time zone. See project totals, cumulative flow, median and P85 cycle time, and cards stuck in Doing or Review.                                          |
-| **Events**   | Browse the audit log by actor, action, and source. The project filter applies across the whole paginated log.                                                                                                              |
+| **Board**    | Search and filter by project, subproject, assignee or reviewer. Drag to Doing to claim, Review to hand off, Done to finish, Todo to reopen, or Someday to park. The board loads card summaries and updates live over SSE. |
+| **Card**     | Edit fields, relations, children and notes, and read the event history. `#/card/<id>` opens a card directly; **Copy link** shares the address with anyone who can reach the same board.                                    |
+| **Insights** | Compare created and completed cards over 7, 30 or 90 days in your time zone, with project totals, cumulative flow, median and P85 cycle time, and stuck work.                                                             |
+| **Events**   | Browse the audit log by actor, action and source. The project filter applies across the whole paginated log.                                                                                                               |
 | **Docs**     | Read the product manual in English or Chinese at `#/docs`.                                                                                                                                                                 |
 
-![The Insights page with throughput, stuck work, and project totals](docs/web-ui-insights.png)
+### Agent integrations
 
-## CLI and card organization
-
-Run `ukb help` for command syntax and `ukb doctor` for the current setup and identity.
-
-- **Projects.** Use the repository name as `project` and a workstream such as `auth` as `subproject`. A subproject requires a project. `ukb list` shows project counts, and `ukb board --project web --subproject auth` selects one workstream.
-- **Dependencies.** `ukb block 2 --by 1` makes card #2 wait for #1. `ukb relate 2 --with 1 --as upstream` expresses the same edge. An unfinished dependency blocks entry into Doing.
-- **Umbrellas.** `ukb parent 2 --of 1` makes #2 part of #1. Umbrellas can nest across projects at any depth. A child can enter Doing or Review while its parent is in Doing. An umbrella can enter Review or Done once its children are done. Dependencies between cards are configured independently.
-- **Notes.** `ukb note 2 "Design doc" --url docs/design.md` adds a remark with a link. The Web UI can render supported local documents under the server's working directory, store directory, or a configured `--doc-root`.
-
-## Agent integrations
-
-Run the installer from the **project you want the agent to work on** after building and linking the checkout. Restart the harness after configuration. For the MCP installers, `--local` points at this build and `--dry-run` previews the setup.
+Run the installer from the project you want the agent to work on, after building and linking the checkout. Restart the harness after configuration. For MCP installers, `--local` points at this build and `--dry-run` previews the files that would change.
 
 | Harness          | Setup                                                                     | What it adds                                                                                                      |
 | ---------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -75,9 +126,10 @@ Run the installer from the **project you want the agent to work on** after build
 | Claude Code      | `ukb init --for claude-code --local`                                      | `.mcp.json` and `CLAUDE.md`.                                                                                      |
 | opencode         | `ukb init --for opencode --local`                                         | `opencode.json` and `AGENTS.md`.                                                                                  |
 
-### Codex
+**Codex.** The MCP setup exposes `kanban_*` tools under the agent identity `codex`. Check the entry with `codex mcp list`, then ask Codex to list its open kanban cards. See the [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 
-The MCP setup exposes `kanban_*` tools under the agent identity `codex`. Check the entry with `codex mcp list`, then ask Codex to list its open kanban cards. [Codex MCP documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+<details>
+<summary>Codex Desktop plugin preview</summary>
 
 **Codex Desktop plugin preview.** If **Using Kanban** is already installed from the local `using-kanban` marketplace, open **Kanban** from the right sidebar’s **More tools** menu, or ask Codex to show the board for the current project. The MCP App groups cards by state, nests same-state child cards, filters by project, assignee, and text, and opens card details and history. The panel refreshes every 20 seconds while visible and supports manual refresh, collapsible states, compact rows, owner and review filters. **Full board** opens the local or configured remote Web UI. [Codex sidebar setup](packages/codex/README.md)
 
@@ -89,63 +141,77 @@ codex plugin marketplace add "$PWD"
 codex plugin add using-kanban@using-kanban
 ```
 
-Use one connection per session, either the desktop plugin or the MCP entry. A standard checkout with `ukb init --for codex --local` provides the tools directly. [Codex plugin commands](https://learn.chatgpt.com/docs/cli/reference#codex-plugin)
+</details>
 
-### Pi
+**Pi.** The native `ukb` tool and skill teach the agent the workflow; the default agent identity is `pi`. `/ukb` lists your cards, and `/ukb gui show` opens a terminal panel scoped to the current Git project. `/ukb gui split` adds a second pane, `/ukb gui help` lists display options, and `/ukb web` opens the Web UI — the configured remote board when there is one, otherwise a local server in the background that `/ukb web stop` shuts down.
 
-The native `ukb` tool and skill teach the agent the workflow. The default agent identity is `pi`. `/ukb` lists your cards, and `/ukb gui show` opens a terminal panel scoped to the current Git project by default. Use `/ukb gui split` for a second pane, `/ukb gui help` for display options, or `/ukb web` to open the Web UI. With a remote board, it opens the configured server in your default browser. For a local board, it starts the Web UI in the background and `/ukb web stop` stops it.
+**DeepSeek Harness.** The bundle supplies a native `ukb` tool, the `/ukb` command and system-prompt guidance, and runs the CLI as `dsh`. Its web client adds a **Kanban** sidebar, a composer chip with state counts, and a card/board view for tool calls. Both the sidebar and the chip start on the project matched from the session workspace path and fall back to the whole board. **Full board** starts `ukb web` and opens it in a new tab, or opens the configured remote server instead. If the bundle cannot find the CLI, set its `ukb_path` option or `UKB_BIN`; `UKB_NODE` overrides the Node binary. The [integration notes](docs/dsh-integration.md) explain why the bundle runs a real Node instead of Electron's embedded one.
 
-### DeepSeek Harness
+**Other MCP clients.** `ukb-mcp` is a stdio server. From a built checkout, set the command to `node` with arguments `/path/to/using-kanban/packages/mcp/dist/bin.js --agent <name>`. It exposes tools for your assignments and review queue, reading cards, transitions, dependencies, umbrellas and notes, plus the `kanban://board` resource.
 
-Install the bundle through DSH after writing the workflow snippet. The bundle supplies a native `ukb` tool, the `/ukb` command, and system prompt guidance. It runs the CLI as `dsh`. Set the bundle's `ukb_path` or the `UKB_BIN` environment variable if it cannot locate the executable. Its web client adds a **Kanban** sidebar, a composer chip with state counts, and a card/board view for tool calls. The sidebar and chip start on the project matched from the session workspace path and fall back to the whole board. The sidebar's **Full board** button starts the full Web UI (`ukb web`) and opens it in a new tab; with a remote board configured it opens that server instead. [DeepSeek Harness installation](docs/dsh-integration.md#install)
+## Configuration
 
-![The DeepSeek Harness Kanban sidebar with state columns](docs/dsh-kanban.png)
+### Storage and identity
 
-### Other MCP clients
+- The store is SQLite by default. Choose JSONL, in-memory or Postgres with `--storage` or `UKB_STORAGE`. Postgres reads its URL from `--pg-url`, `UKB_PG_URL` or `DATABASE_URL`. The board and its history are projections of the append-only event log; card IDs and event IDs have separate sequences.
+- The CLI and browser default to the board owner. Set `owner` in `~/.config/ukb/config.json` (or `$XDG_CONFIG_HOME/ukb/config.json`), or override it with `UKB_OWNER`.
+- The CLI accepts `--agent <name> --agent-type agent` for agent actions; `UKB_AGENT` and `UKB_AGENT_TYPE` do the same. Pi also reads `guidance` and `overlay` from that config file.
 
-`ukb-mcp` is a stdio server. From a built checkout, set the command to `node` with arguments `/path/to/using-kanban/packages/mcp/dist/bin.js --agent <name>`. It exposes tools for listing assignments and reviews, reading cards, transitions, dependencies, umbrellas, and notes, plus the `kanban://board` resource.
+### Environment variables
 
-## Local and shared boards
+| Variable           | Used by        | Meaning                                                                 |
+| ------------------ | -------------- | ----------------------------------------------------------------------- |
+| `UKB_DIR`          | CLI, Web UI    | Board directory; the store is `<dir>/.ukb/`. Defaults to the home directory. |
+| `UKB_STORAGE`      | CLI, server    | `sqlite` (default), `jsonl`, `memory` or `postgres`.                    |
+| `UKB_PG_URL`       | CLI, server    | Postgres connection URL (fallback: `DATABASE_URL`).                     |
+| `UKB_OWNER`        | CLI, Web UI    | The board owner's name.                                                 |
+| `UKB_AGENT`        | CLI            | Actor name for agent actions (with `UKB_AGENT_TYPE=agent`).             |
+| `UKB_SERVER`       | CLI, MCP, Pi, DSH | URL of a shared board.                                               |
+| `UKB_TOKEN`        | CLI, MCP, Pi, DSH | Machine token for that board.                                        |
+| `UKB_AUTH`         | CLI, server    | `off` turns off login and the per-card creator/assignee guard.          |
+| `UKB_OPEN_ACCESS`  | server         | `1` allows a non-loopback bind with no accounts: open reads, token-guarded writes. |
+| `UKB_ALLOW_IMPORT` | server         | `1` accepts `ukb migrate` uploads into an empty board.                  |
+| `UKB_BIN`, `UKB_NODE` | DSH bundle  | Explicit CLI path, and the Node binary used to run it.                  |
 
-### Storage, identity, and access
+### Access control
 
-- SQLite is the local default. Select JSONL, in-memory storage, or Postgres with `--storage` or `UKB_STORAGE`. Postgres reads its connection URL from `--pg-url`, `UKB_PG_URL`, or `DATABASE_URL`. The board and its history are derived from the append-only event log. Card IDs and event IDs have separate sequences.
-- The local CLI and browser default to the board owner. Set `owner` in `~/.config/ukb/config.json` (or `$XDG_CONFIG_HOME/ukb/config.json`) or override it with `UKB_OWNER`. The CLI accepts `--agent <name> --agent-type agent` for agent actions. Pi also reads `guidance` and `overlay` from the same config file. `auth: false` in that file turns off login/account checks and the per-card creator/assignee guard for a personal board; leave it absent (on) for a shared server.
-- Card edits are available to the creator, assignee, and board owner. The creator and board owner may delete. One switch, `auth`, controls both login and this guard: `auth: false` in the config (or `--auth off` / `UKB_AUTH=off`) is for a personal board and turns the creator/assignee guard off; leave it on for a shared board. On a server, `auth: off` also accepts anonymous writes, so only use it on a trusted host.
+Card edits are available to the creator, assignee and board owner; the creator and board owner may delete. One switch, `auth`, controls both login and that guard: `auth: false` in the config (or `--auth off` / `UKB_AUTH=off`) is for a personal board and lifts the creator/assignee check. Leave it on for a shared board. On a server, `auth: off` also accepts anonymous writes, so only use it on a trusted host.
 
-### Run a shared server
+These rules are a collaboration convention, not cryptographic isolation. Expose a board to other people only with accounts and HTTPS.
 
-The server defaults to loopback. Without accounts, loopback reads are open and writes require the server token. Binding beyond loopback requires an account, unless `auth` is explicitly off: that opens both reads and writes and is only for a personal/trusted board, never a public host.
+### Shared server, accounts and HTTPS
 
-With accounts configured, browsers sign in using HTTP Basic and automation can use a machine token. Create users and issue tokens on the host that runs the store. `/healthz` remains available for probes.
+The server binds to loopback by default. Without accounts, loopback reads are open and writes require the server token. Binding beyond loopback requires an account, unless `auth` is explicitly off — that opens reads and writes to anyone who can reach the port, and is only for a personal or trusted board.
+
+With accounts configured, browsers sign in with HTTP Basic and automation uses machine tokens. Create users and issue tokens on the host that runs the store; `/healthz` stays available for probes.
 
 ```bash
 ukb user add alice
 ukb user token add alice --label laptop
 ```
 
-Serve shared boards over HTTPS. The repository's Docker Compose stack runs the Web UI and API behind Caddy, with Postgres and a backup script. Configure `.env` and create the first account before starting the board. [Deployment runbook](docs/deployment.md) · [Accounts and authentication](docs/shared-board-accounts.md)
+Serve shared boards over HTTPS. The repository's Docker Compose stack runs the Web UI and API behind Caddy, with Postgres and a backup script. Configure `.env` and create the first account before starting the board. The first account is an admin, and machine tokens are shown once. See the [deployment runbook](docs/deployment.md) and [accounts and authentication](docs/shared-board-accounts.md).
 
 ### Connect a client
 
-Set the board URL with `--server`, `UKB_SERVER`, or `"server"` in the shared config. Supply a machine token with `--token`, `UKB_TOKEN`, or `ukb login`. Login stores a per-server token in `credentials.json` beside the config file.
+Set the board URL with `--server`, `UKB_SERVER` or `"server"` in the shared config, and supply a machine token with `--token`, `UKB_TOKEN` or `ukb login`. Login stores a per-server token in `credentials.json` beside the config file.
 
 ```bash
 ukb login --server https://board.example.com --token 'ukb_…'
 ukb --server https://board.example.com board --project web
 ```
 
-The MCP server, Pi, and DeepSeek Harness use the same settings. Run `ukb init` before setting a remote default, then give the harness process access to the same config and credentials. The CLI commands `ukb web`, `ukb init`, `ukb doctor`, `ukb user`, and `ukb migrate` require local mode.
+The MCP server, Pi and DeepSeek Harness use the same settings. Run `ukb init` before setting a remote default, then give the harness process access to the same config and credentials. `ukb web`, `ukb init`, `ukb doctor`, `ukb user` and `ukb migrate` require local mode.
 
 ### Migrate an existing board
 
-`ukb migrate --to postgres` copies a local SQLite event log into Postgres. To upload to a running board, enable `UKB_ALLOW_IMPORT=1` on the target and run `ukb migrate --to https://board.example.com --token 'ukb_…'` from the source with an admin machine token. Both paths preserve card and event IDs and require an empty destination by default. [Migration steps](docs/deployment.md#9-migrating-an-existing-sqlite-board)
+`ukb migrate --to postgres` copies a local SQLite event log into Postgres. To upload to a running board, enable `UKB_ALLOW_IMPORT=1` on the target and run `ukb migrate --to https://board.example.com --token 'ukb_…'` from the source with an admin machine token. Both paths preserve card and event IDs and require an empty destination by default. The [migration steps](docs/deployment.md#9-migrating-an-existing-sqlite-board) cover the details.
 
-## Troubleshooting
+### Troubleshooting
 
-- **`board_not_found`.** Check `UKB_DIR` and the active board URL. Create a first card with `ukb add` if the local board has yet to be initialized.
-- **`unauthorized`.** Sign into the browser on a shared board or check the CLI's machine token and server URL. For a local `ukb web` session, use the startup URL.
-- **`forbidden`.** Check the active actor and the card's creator or assignee. The board owner can edit and delete any card. On a personal board, set `auth: false` (or `--auth off`) to lift the per-card guard.
+- **`board_not_found`.** Check `UKB_DIR` and the active board URL. If the local board has not been initialized, create a first card with `ukb add`.
+- **`unauthorized`.** Sign in through the browser on a shared board, or check the CLI's machine token and server URL. For a local `ukb web` session, use the URL it printed.
+- **`forbidden`.** Check the active actor and the card's creator or assignee. The board owner can edit and delete any card. On a personal board, `auth: false` (or `--auth off`) lifts the per-card guard.
 - **`revision_conflict`.** Reload the card before applying changes again.
 
 ## Development
@@ -159,7 +225,7 @@ pnpm --filter @wayblink/using-kanban-web browser-check
 pnpm --filter @wayblink/using-kanban-web drag-check
 ```
 
-The workspace contains the board engine and storage (`packages/core`), shared configuration (`packages/config`), CLI, MCP and HTTP servers, Web UI, and Pi and DeepSeek Harness adapters. The Web UI build emits a single `index.html` with bundled assets.
+The workspace holds the board engine and storage (`packages/core`), shared configuration (`packages/config`), the CLI, the MCP and HTTP servers, the Web UI, and the Pi and DeepSeek Harness adapters. The Web UI build emits a single `index.html` with bundled assets.
 
 ## License
 
